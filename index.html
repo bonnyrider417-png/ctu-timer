@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CTU Presentation Timer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #050505; display: flex; align-items: center; justify-content: center; min-height: 100vh; font-family: 'Courier New', monospace; }
+    #wrap { background: #0a0a0a; border-radius: 12px; padding: 2rem 1.5rem; width: 100%; max-width: 540px; }
+    #device { background: #111; border: 1.5px solid #333; border-radius: 8px; padding: 1.5rem; }
+
+    #lcd-outer { background: #000; border: 2px solid #222; border-radius: 4px; padding: 20px 16px 16px; margin-bottom: 16px; text-align: center; }
+    #lcd-label { font-size: 13px; color: #fff; letter-spacing: 4px; margin-bottom: 12px; font-weight: 700; }
+    #lcd-time { font-size: clamp(72px, 17vw, 104px); font-weight: 700; color: #888780; letter-spacing: 8px; line-height: 1; font-variant-numeric: tabular-nums; transition: color 0.6s; }
+
+    .leds { display: flex; gap: 6px; justify-content: center; margin: 12px 0 6px; }
+    .led { width: 10px; height: 10px; border-radius: 50%; background: #1a1a1a; border: 1px solid #2a2a2a; transition: background 0.4s; }
+
+    #wires { display: flex; gap: 8px; justify-content: center; margin: 10px 0; }
+    .wire { height: 6px; border-radius: 3px; flex: 1; }
+
+    .bar-row { display: flex; gap: 3px; margin: 8px 0; }
+    .bar-seg { height: 8px; flex: 1; border-radius: 1px; background: #1a1a1a; transition: background 0.5s; }
+
+    #status-line { font-size: 12px; color: #666; letter-spacing: 2px; text-align: center; margin: 10px 0 14px; min-height: 18px; transition: color 0.4s; }
+
+    .section-label { font-size: 11px; color: #888; letter-spacing: 2px; margin-bottom: 8px; }
+    .presets-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .pb { background: #1a1a1a; border: 1.5px solid #444; color: #ccc; font-family: 'Courier New', monospace; font-size: 13px; font-weight: 700; padding: 7px 14px; border-radius: 4px; cursor: pointer; letter-spacing: 1px; transition: border-color 0.15s, color 0.15s; }
+    .pb:hover { border-color: #e8001f; color: #e8001f; }
+
+    .setup-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .time-inputs { display: flex; align-items: center; gap: 8px; }
+    .time-inputs input[type=number] { background: #1a1a1a; border: 1.5px solid #444; color: #e8001f; font-family: 'Courier New', monospace; font-size: 22px; font-weight: 700; width: 68px; padding: 6px 8px; border-radius: 4px; text-align: center; }
+    .time-inputs input[type=number]:focus { outline: none; border-color: #e8001f; }
+    .time-sep { font-size: 22px; color: #666; }
+
+    .vol-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .vol-icon { width: 20px; text-align: center; flex-shrink: 0; }
+    input[type=range] { flex: 1; accent-color: #e8001f; cursor: pointer; }
+    .vol-val { font-size: 13px; color: #e8001f; font-weight: 700; min-width: 36px; text-align: right; letter-spacing: 1px; }
+
+    .alarm-row { display: flex; gap: 8px; margin-bottom: 16px; }
+    .alarm-btn { flex: 1; padding: 8px 6px; background: #1a1a1a; border: 1.5px solid #444; color: #aaa; font-family: 'Courier New', monospace; font-size: 12px; font-weight: 700; letter-spacing: 1px; border-radius: 4px; cursor: pointer; transition: border-color 0.15s, color 0.15s; text-align: center; }
+    .alarm-btn.selected { border-color: #e8001f; color: #e8001f; }
+    .alarm-btn:hover { border-color: #e8001f; color: #e8001f; }
+
+    #btn-arm { width: 100%; padding: 14px; background: #e8001f; color: #fff; font-family: 'Courier New', monospace; font-size: 15px; font-weight: 700; letter-spacing: 4px; border: none; border-radius: 4px; cursor: pointer; transition: background 0.15s; }
+    #btn-arm:hover { background: #ff1a35; }
+
+    .ctrl-row { display: flex; gap: 10px; margin-top: 4px; }
+    .cb { flex: 1; padding: 11px 8px; background: #1a1a1a; border: 1.5px solid #444; color: #ccc; font-family: 'Courier New', monospace; font-size: 13px; font-weight: 700; letter-spacing: 2px; cursor: pointer; border-radius: 4px; transition: border-color 0.15s, color 0.15s; }
+    .cb:hover { border-color: #e8001f; color: #e8001f; }
+    .cb:disabled { opacity: 0.3; cursor: default; }
+
+    #exploded { display: none; text-align: center; padding: 1.5rem 0; }
+    #exploded-text { font-size: 28px; font-weight: 700; color: #e8001f; letter-spacing: 4px; }
+    #exploded-sub { font-size: 12px; color: #888; letter-spacing: 2px; margin-top: 10px; }
+
+    hr.divider { border: none; border-top: 1px solid #222; margin: 14px 0; }
+
+    @keyframes blink { 0%,49%{opacity:1} 50%,100%{opacity:0.15} }
+    .blink { animation: blink 0.5s infinite; }
+    @keyframes flash-bg { 0%,100%{background:#0a0a0a} 50%{background:#1a0000} }
+    .flash { animation: flash-bg 0.35s; }
+  </style>
+</head>
+<body>
+<div id="wrap">
+  <div id="device">
+    <div id="lcd-outer">
+      <div id="lcd-label">CTU / LOS ANGELES</div>
+      <div id="lcd-time">0:00</div>
+    </div>
+
+    <div class="leds" id="led-row"></div>
+    <div id="wires">
+      <div class="wire" style="background:#cc0000"></div>
+      <div class="wire" style="background:#006622"></div>
+      <div class="wire" style="background:#0044aa"></div>
+      <div class="wire" style="background:#997700"></div>
+      <div class="wire" style="background:#555"></div>
+    </div>
+    <div class="bar-row" id="bar-row"></div>
+    <div id="status-line">-- STANDBY --</div>
+
+    <div id="setup-panel">
+      <hr class="divider">
+      <div class="section-label">VOLUME</div>
+      <div class="vol-row">
+        <div class="vol-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><polygon points="2,5 6,5 10,2 10,14 6,11 2,11" fill="#666"/></svg></div>
+        <input type="range" id="vol-slider" min="0" max="100" value="50" step="1">
+        <div class="vol-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><polygon points="1,5 5,5 9,2 9,14 5,11 1,11" fill="#888"/><path d="M11 4 Q14 8 11 12" stroke="#888" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M12.5 2 Q17 8 12.5 14" stroke="#888" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg></div>
+        <span class="vol-val" id="vol-value">50</span>
+      </div>
+      <div class="section-label">ALARM SOUND</div>
+      <div class="alarm-row">
+        <button class="alarm-btn selected" id="alarm-beep" onclick="setAlarm('beep')">[ BEEP ]</button>
+        <button class="alarm-btn" id="alarm-boom" onclick="setAlarm('boom')">[ DOKAN ]</button>
+      </div>
+      <div class="section-label">PRESET</div>
+      <div class="presets-row">
+        <button class="pb" onclick="pt(3,0)">03:00</button>
+        <button class="pb" onclick="pt(5,0)">05:00</button>
+        <button class="pb" onclick="pt(7,0)">07:00</button>
+        <button class="pb" onclick="pt(10,0)">10:00</button>
+        <button class="pb" onclick="pt(15,0)">15:00</button>
+        <button class="pb" onclick="pt(20,0)">20:00</button>
+      </div>
+      <div class="section-label">MANUAL</div>
+      <div class="setup-row">
+        <div class="time-inputs">
+          <input type="number" id="m-in" value="5" min="0" max="99">
+          <span class="time-sep">:</span>
+          <input type="number" id="s-in" value="0" min="0" max="59">
+        </div>
+        <span style="font-size:12px;color:#666;letter-spacing:1px;margin-left:4px;">MIN : SEC</span>
+      </div>
+      <button id="btn-arm" onclick="arm()">[ ARM DEVICE ]</button>
+    </div>
+
+    <div id="run-panel" style="display:none;">
+      <hr class="divider">
+      <div class="section-label">VOLUME</div>
+      <div class="vol-row">
+        <div class="vol-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><polygon points="2,5 6,5 10,2 10,14 6,11 2,11" fill="#666"/></svg></div>
+        <input type="range" id="vol-slider-run" min="0" max="100" value="50" step="1">
+        <div class="vol-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><polygon points="1,5 5,5 9,2 9,14 5,11 1,11" fill="#888"/><path d="M11 4 Q14 8 11 12" stroke="#888" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M12.5 2 Q17 8 12.5 14" stroke="#888" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg></div>
+        <span class="vol-val" id="vol-value-run">50</span>
+      </div>
+      <div class="ctrl-row">
+        <button class="cb" id="pause-cb" onclick="togglePause()">[ PAUSE ]</button>
+        <button class="cb" onclick="disarm()">[ DISARM ]</button>
+      </div>
+    </div>
+
+    <div id="exploded">
+      <div id="exploded-text">TIME EXPIRED</div>
+      <div id="exploded-sub">SEQUENCE COMPLETE — DEFUSE FAILED</div>
+      <div class="ctrl-row" style="margin-top:1.2rem;">
+        <button class="cb" onclick="disarm()">[ RESET DEVICE ]</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let total=0, remaining=0, iv=null, paused=false;
+let milestones=[], triggered=new Set();
+let audioCtx=null;
+let alarmType='beep';
+const BAR=30, LEDS=12;
+
+const PHASES=[
+  { min:0.75, color:'#888780' },
+  { min:0.50, color:'#378ADD' },
+  { min:0.25, color:'#1D9E75' },
+  { min:0.10, color:'#BA7517' },
+  { min:0.00, color:'#e8001f' },
+];
+
+function getColor(pct){
+  for(const p of PHASES) if(pct>=p.min) return p.color;
+  return '#e8001f';
+}
+function setAlarm(type){
+  alarmType=type;
+  document.getElementById('alarm-beep').classList.toggle('selected', type==='beep');
+  document.getElementById('alarm-boom').classList.toggle('selected', type==='boom');
+}
+function getVol(){
+  const el=document.getElementById('vol-slider-run')||document.getElementById('vol-slider');
+  return parseInt(el.value)/100;
+}
+document.getElementById('vol-slider').addEventListener('input',function(){
+  document.getElementById('vol-value').textContent=this.value;
+  document.getElementById('vol-slider-run').value=this.value;
+  document.getElementById('vol-value-run').textContent=this.value;
+});
+document.getElementById('vol-slider-run').addEventListener('input',function(){
+  document.getElementById('vol-value-run').textContent=this.value;
+  document.getElementById('vol-slider').value=this.value;
+  document.getElementById('vol-value').textContent=this.value;
+});
+function pt(m,s){ document.getElementById('m-in').value=m; document.getElementById('s-in').value=s; }
+
+function buildLeds(){
+  const r=document.getElementById('led-row'); r.innerHTML='';
+  for(let i=0;i<LEDS;i++){const d=document.createElement('div');d.className='led';d.id='led'+i;r.appendChild(d);}
+}
+function buildBar(){
+  const r=document.getElementById('bar-row'); r.innerHTML='';
+  for(let i=0;i<BAR;i++){const d=document.createElement('div');d.className='bar-seg';d.id='bs'+i;r.appendChild(d);}
+}
+function updateVisuals(){
+  const pct=remaining/total;
+  const isLast10=pct<0.10;
+  const c=isLast10 ? '#ff7700' : getColor(pct);
+  const lcd=document.getElementById('lcd-time');
+  lcd.style.color=c;
+  if(isLast10 && !lcd.classList.contains('blink')) lcd.classList.add('blink');
+  else if(!isLast10) lcd.classList.remove('blink');
+  const sl=document.getElementById('status-line');
+  if(sl.classList.contains('active')) sl.style.color=c;
+  const onCount=Math.round(pct*LEDS);
+  for(let i=0;i<LEDS;i++){
+    const el=document.getElementById('led'+i);
+    if(i<onCount){ el.style.background=c; el.style.borderColor=c; }
+    else { el.style.background='#1a1a1a'; el.style.borderColor='#2a2a2a'; }
+  }
+  const barOn=Math.round(pct*BAR);
+  for(let i=0;i<BAR;i++){
+    document.getElementById('bs'+i).style.background = i<barOn ? c : '#1a1a1a';
+  }
+}
+function fmt(s){ const m=Math.floor(s/60),ss=s%60; return m+':'+String(ss).padStart(2,'0'); }
+function getAudio(){ if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+
+function thudBeep(){
+  const vol=getVol(); if(vol===0) return;
+  try{
+    const ctx=getAudio(), now=ctx.currentTime;
+    const o=ctx.createOscillator(), g=ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.type='sine'; o.frequency.setValueAtTime(80,now); o.frequency.exponentialRampToValueAtTime(28,now+0.18);
+    g.gain.setValueAtTime(vol*1.2,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.22);
+    o.start(now); o.stop(now+0.25);
+    const o2=ctx.createOscillator(), g2=ctx.createGain();
+    o2.connect(g2); g2.connect(ctx.destination);
+    o2.type='sawtooth'; o2.frequency.setValueAtTime(55,now); o2.frequency.exponentialRampToValueAtTime(18,now+0.15);
+    g2.gain.setValueAtTime(vol*0.5,now); g2.gain.exponentialRampToValueAtTime(0.001,now+0.18);
+    o2.start(now); o2.stop(now+0.2);
+    const nb=ctx.createBuffer(1,Math.floor(ctx.sampleRate*0.12),ctx.sampleRate);
+    const nd=nb.getChannelData(0); for(let i=0;i<nd.length;i++) nd[i]=Math.random()*2-1;
+    const ns=ctx.createBufferSource(); ns.buffer=nb;
+    const nf=ctx.createBiquadFilter(); nf.type='lowpass'; nf.frequency.value=180;
+    const ng=ctx.createGain(); ns.connect(nf); nf.connect(ng); ng.connect(ctx.destination);
+    ng.gain.setValueAtTime(vol*0.6,now); ng.gain.exponentialRampToValueAtTime(0.001,now+0.12);
+    ns.start(now); ns.stop(now+0.13);
+  }catch(e){}
+}
+function milestoneBeep(){
+  const vol=getVol(); if(vol===0) return;
+  try{
+    const ctx=getAudio();
+    [0,120,260].forEach((t,i)=>{
+      const now=ctx.currentTime+t/1000;
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.type='square'; o.frequency.value=i===2?1100:880;
+      g.gain.setValueAtTime(vol*0.5,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.1);
+      o.start(now); o.stop(now+0.12);
+    });
+  }catch(e){}
+}
+function finalBeeps(){
+  const vol=getVol(); if(vol===0) return;
+  try{
+    const ctx=getAudio();
+    for(let i=0;i<10;i++){
+      const now=ctx.currentTime+i*0.16;
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.type='square'; o.frequency.value=i<8?440:880;
+      g.gain.setValueAtTime(Math.min(vol*0.8,1),now); g.gain.exponentialRampToValueAtTime(0.001,now+0.13);
+      o.start(now); o.stop(now+0.15);
+    }
+    const boom=ctx.createOscillator(),bg=ctx.createGain();
+    boom.connect(bg); bg.connect(ctx.destination); boom.type='sine';
+    boom.frequency.setValueAtTime(120,ctx.currentTime+1.7); boom.frequency.exponentialRampToValueAtTime(20,ctx.currentTime+2.5);
+    bg.gain.setValueAtTime(Math.min(vol*1.5,1),ctx.currentTime+1.7); bg.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+2.8);
+    boom.start(ctx.currentTime+1.7); boom.stop(ctx.currentTime+2.9);
+  }catch(e){}
+}
+function finalBoom(){
+  const vol=getVol(); if(vol===0) return;
+  try{
+    const ctx=getAudio(), now=ctx.currentTime;
+    const sub=ctx.createOscillator(), sg=ctx.createGain();
+    sub.connect(sg); sg.connect(ctx.destination); sub.type='sine';
+    sub.frequency.setValueAtTime(140,now); sub.frequency.exponentialRampToValueAtTime(18,now+1.8);
+    sg.gain.setValueAtTime(Math.min(vol*2.0,1),now); sg.gain.exponentialRampToValueAtTime(0.001,now+2.2);
+    sub.start(now); sub.stop(now+2.4);
+    const mid=ctx.createOscillator(), mg=ctx.createGain();
+    mid.connect(mg); mg.connect(ctx.destination); mid.type='sawtooth';
+    mid.frequency.setValueAtTime(90,now); mid.frequency.exponentialRampToValueAtTime(22,now+1.2);
+    mg.gain.setValueAtTime(Math.min(vol*0.8,0.6),now); mg.gain.exponentialRampToValueAtTime(0.001,now+1.5);
+    mid.start(now); mid.stop(now+1.6);
+    const bufLen=Math.floor(ctx.sampleRate*1.4);
+    const nb=ctx.createBuffer(1,bufLen,ctx.sampleRate);
+    const nd=nb.getChannelData(0); for(let i=0;i<bufLen;i++) nd[i]=Math.random()*2-1;
+    const ns=ctx.createBufferSource(); ns.buffer=nb;
+    const nf=ctx.createBiquadFilter(); nf.type='lowpass'; nf.frequency.value=320;
+    const nf2=ctx.createBiquadFilter(); nf2.type='highpass'; nf2.frequency.value=20;
+    const ng=ctx.createGain(); ns.connect(nf); nf.connect(nf2); nf2.connect(ng); ng.connect(ctx.destination);
+    ng.gain.setValueAtTime(Math.min(vol*1.2,0.9),now); ng.gain.exponentialRampToValueAtTime(0.001,now+1.4);
+    ns.start(now); ns.stop(now+1.5);
+    const crack=ctx.createOscillator(), cg=ctx.createGain();
+    crack.connect(cg); cg.connect(ctx.destination); crack.type='square';
+    crack.frequency.setValueAtTime(200,now); crack.frequency.exponentialRampToValueAtTime(40,now+0.08);
+    cg.gain.setValueAtTime(Math.min(vol*1.5,1),now); cg.gain.exponentialRampToValueAtTime(0.001,now+0.1);
+    crack.start(now); crack.stop(now+0.12);
+    const echo=ctx.createOscillator(), eg=ctx.createGain();
+    echo.connect(eg); eg.connect(ctx.destination); echo.type='sine';
+    echo.frequency.setValueAtTime(60,now+0.35); echo.frequency.exponentialRampToValueAtTime(15,now+1.0);
+    eg.gain.setValueAtTime(0,now); eg.gain.setValueAtTime(Math.min(vol*0.6,0.5),now+0.35);
+    eg.gain.exponentialRampToValueAtTime(0.001,now+1.2);
+    echo.start(now+0.35); echo.stop(now+1.3);
+  }catch(e){}
+}
+
+function arm(){
+  const m=parseInt(document.getElementById('m-in').value)||0;
+  const s=parseInt(document.getElementById('s-in').value)||0;
+  total=m*60+s; if(total<=0)return;
+  remaining=total; paused=false; triggered=new Set();
+  milestones=[300,180,120,60].filter(x=>x<total);
+  buildLeds(); buildBar();
+  document.getElementById('setup-panel').style.display='none';
+  document.getElementById('run-panel').style.display='block';
+  document.getElementById('exploded').style.display='none';
+  document.getElementById('pause-cb').textContent='[ PAUSE ]';
+  document.getElementById('pause-cb').disabled=false;
+  document.getElementById('vol-slider-run').value=document.getElementById('vol-slider').value;
+  document.getElementById('vol-value-run').textContent=document.getElementById('vol-slider').value;
+  const lcd=document.getElementById('lcd-time');
+  lcd.classList.remove('blink'); lcd.textContent=fmt(remaining);
+  const sl=document.getElementById('status-line');
+  sl.className='status-line active'; sl.style.color=''; sl.textContent='-- ARMED --';
+  updateVisuals();
+  iv=setInterval(tick,1000);
+}
+function tick(){
+  if(paused)return;
+  remaining--;
+  thudBeep();
+  for(const ms of milestones){
+    if(remaining===ms&&!triggered.has(ms)){
+      triggered.add(ms);
+      milestoneBeep();
+      const sl=document.getElementById('status-line');
+      const label=ms>=60?Math.floor(ms/60)+' MIN REMAINING':ms+' SEC REMAINING';
+      sl.textContent='!! WARNING: '+label+' !!';
+      sl.classList.add('blink');
+      setTimeout(()=>{sl.classList.remove('blink');sl.textContent='-- ARMED --';},3500);
+    }
+  }
+  const lcd=document.getElementById('lcd-time');
+  lcd.textContent=fmt(remaining);
+  updateVisuals();
+  if(remaining<=0){
+    clearInterval(iv); iv=null;
+    lcd.textContent='0:00'; lcd.classList.remove('blink'); lcd.style.color='#e8001f';
+    document.getElementById('wrap').classList.add('flash');
+    setTimeout(()=>document.getElementById('wrap').classList.remove('flash'),400);
+    document.getElementById('status-line').textContent='-- DETONATION --';
+    document.getElementById('status-line').classList.remove('blink');
+    document.getElementById('run-panel').style.display='none';
+    document.getElementById('exploded').style.display='block';
+    for(let i=0;i<LEDS;i++){const el=document.getElementById('led'+i);el.style.background='#e8001f';el.style.borderColor='#e8001f';}
+    for(let i=0;i<BAR;i++) document.getElementById('bs'+i).style.background='#e8001f';
+    if(alarmType==='boom') finalBoom(); else finalBeeps();
+  }
+}
+function togglePause(){
+  if(!iv&&remaining>0){iv=setInterval(tick,1000);paused=false;document.getElementById('pause-cb').textContent='[ PAUSE ]';return;}
+  paused=!paused;
+  document.getElementById('pause-cb').textContent=paused?'[ RESUME ]':'[ PAUSE ]';
+  const sl=document.getElementById('status-line');
+  sl.className=paused?'status-line paused':'status-line active';
+  sl.textContent=paused?'-- PAUSED --':'-- ARMED --';
+  const lcd=document.getElementById('lcd-time');
+  if(paused) lcd.classList.add('blink'); else if(remaining/total>=0.10) lcd.classList.remove('blink');
+}
+function disarm(){
+  clearInterval(iv); iv=null; paused=false;
+  const lcd=document.getElementById('lcd-time');
+  lcd.textContent='0:00'; lcd.classList.remove('blink'); lcd.style.color='#888780';
+  document.getElementById('status-line').textContent='-- DISARMED --';
+  document.getElementById('status-line').className='status-line';
+  document.getElementById('setup-panel').style.display='block';
+  document.getElementById('run-panel').style.display='none';
+  document.getElementById('exploded').style.display='none';
+  buildLeds(); buildBar();
+}
+
+buildLeds(); buildBar();
+</script>
+</body>
+</html>
